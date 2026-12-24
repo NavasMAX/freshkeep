@@ -4,7 +4,7 @@
 
 @layer base {
   :root {
-    --fk-bg: #E6F2E9;
+    --fk-bg: #CBE8D2;
     --fk-surface: #FFFFFF;
     --fk-accent: #4A7C59;
     --fk-text: #1F2933;
@@ -21,7 +21,7 @@
 
   html,
   body {
-    background: linear-gradient(180deg, #E2F1E6 0%, #EAF5ED 45%, #E4F2E8 100%);
+    background: linear-gradient(180deg, #CBE8D2 0%, #D8EFE0 48%, #C6E5CD 100%);
     background-attachment: fixed;
     color: #1F2933;
     font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto,

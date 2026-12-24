@@ -40,11 +40,6 @@ export function BottomNav({
       icon: PlusCircle,
     },
     {
-      id: 'daily-food',
-      label: 'Daily Food',
-      icon: UtensilsCrossed,
-    },
-    {
       id: 'shortage',
       label: 'Shortage',
       icon: AlertCircle,
@@ -56,12 +51,17 @@ export function BottomNav({
       icon: ShoppingBag,
       badge: shoppingCount > 0 ? shoppingCount : undefined,
     },
+    {
+      id: 'daily-food',
+      label: 'Daily Food',
+      icon: UtensilsCrossed,
+    },
   ]
 
   return (
     <nav
       aria-label="Primary navigation"
-      className="fixed bottom-0 left-0 right-0 z-30 border-t border-[#C9E1CF] bg-[#EFF7F1]/95 backdrop-blur-md pb-safe dark:border-[#27312D] dark:bg-[#171E1B]/95"
+      className="fixed bottom-0 left-0 right-0 z-30 border-t border-[#A9D5B5] bg-[#E3F4E7]/95 backdrop-blur-md pb-safe dark:border-[#27312D] dark:bg-[#171E1B]/95"
     >
       <div className="mx-auto grid max-w-md grid-cols-5 gap-0.5 px-1.5 pt-2">
         {navItems.map((item) => {
