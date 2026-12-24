@@ -13,6 +13,7 @@ import {
 } from './data/seedData'
 import type {
   PantryItem,
+  QuantityUnit,
   ShoppingItem,
   ShortageItem,
   StockStatus,
@@ -202,6 +203,8 @@ export function App() {
       emoji: item.emoji,
       category: item.category,
       storageZone: item.storageZone,
+      quantity: item.quantity,
+      unit: item.unit,
       defaultShelfLifeDays: 7,
       openedShelfLifeDays: item.openedShelfLifeDays,
       addedDate: getTodayString(),
@@ -223,7 +226,23 @@ export function App() {
     showToast(`Saved ${newItem.name}`)
   }
 
-  const handleAddShoppingItem = (name: string) => {
+  const handleUpdatePantryItem = (updated: PantryItem) => {
+    setPantryItems((prev) =>
+      prev.map((item) => (item.id === updated.id ? updated : item)),
+    )
+    showToast(`Updated ${updated.name}`)
+  }
+
+  const handleDeletePantryItem = (item: PantryItem) => {
+    setPantryItems((prev) => prev.filter((p) => p.id !== item.id))
+    showToast(`Deleted ${item.name}`, 4000, item)
+  }
+
+  const handleAddShoppingItem = (
+    name: string,
+    quantity?: number,
+    unit?: QuantityUnit,
+  ) => {
     const lower = name.toLowerCase()
     const matchedPreset = GROCERY_PRESETS.find(
       (p) => p.name.toLowerCase() === lower || lower.includes(p.name.toLowerCase()),
@@ -237,11 +256,20 @@ export function App() {
       category: matchedPreset?.category ?? matchedIcon?.category ?? 'Groceries',
       storageZone:
         matchedPreset?.storageZone ?? matchedIcon?.defaultZone ?? 'Pantry',
+      quantity,
+      unit,
       defaultShelfLifeDays: matchedPreset?.unopenedDays ?? 7,
       openedShelfLifeDays: matchedPreset?.openedShelfLifeDays,
       addedDate: getTodayString(),
     }
     setShoppingItems((prev) => [newItem, ...prev])
+  }
+
+  const handleUpdateShoppingItem = (updated: ShoppingItem) => {
+    setShoppingItems((prev) =>
+      prev.map((item) => (item.id === updated.id ? updated : item)),
+    )
+    showToast(`Updated ${updated.name}`)
   }
 
   const handleDeleteShoppingItem = (id: string) => {
@@ -256,6 +284,8 @@ export function App() {
       emoji: item.emoji,
       category: item.category,
       storageZone: item.storageZone,
+      quantity: item.quantity,
+      unit: item.unit,
       expiryDate: addDaysToDateString(today, item.defaultShelfLifeDays || 7),
       openedShelfLifeDays: item.openedShelfLifeDays,
       addedDate: today,
@@ -270,6 +300,8 @@ export function App() {
     name: string,
     status: StockStatus,
     note?: string,
+    quantity?: number,
+    unit?: QuantityUnit,
   ) => {
     const lower = name.toLowerCase()
     const matchedPreset = GROCERY_PRESETS.find(
@@ -284,12 +316,21 @@ export function App() {
       category: matchedPreset?.category ?? matchedIcon?.category ?? 'Groceries',
       storageZone:
         matchedPreset?.storageZone ?? matchedIcon?.defaultZone ?? 'Pantry',
+      quantity,
+      unit,
       status,
       note,
       addedDate: getTodayString(),
     }
     setShortageItems((prev) => [newItem, ...prev])
     showToast(`Added ${name} (${status})`)
+  }
+
+  const handleUpdateShortageItem = (updated: ShortageItem) => {
+    setShortageItems((prev) =>
+      prev.map((item) => (item.id === updated.id ? updated : item)),
+    )
+    showToast(`Updated ${updated.name}`)
   }
 
   const handleOrderNow = (item: ShortageItem) => {
@@ -302,6 +343,8 @@ export function App() {
       emoji: item.emoji,
       category: item.category,
       storageZone: item.storageZone,
+      quantity: item.quantity,
+      unit: item.unit,
       defaultShelfLifeDays: matchedPreset?.unopenedDays ?? 7,
       openedShelfLifeDays: matchedPreset?.openedShelfLifeDays,
       addedDate: getTodayString(),
@@ -335,6 +378,8 @@ export function App() {
               items={pantryItems}
               onMarkOpened={handleMarkOpened}
               onMarkUsed={handleMarkUsed}
+              onUpdateItem={handleUpdatePantryItem}
+              onDeleteItem={handleDeletePantryItem}
               onResetDemoData={handleResetDemoData}
               onGoToQuickAdd={() => setActiveTab('quick-add')}
               darkMode={darkMode}
@@ -352,6 +397,7 @@ export function App() {
             <ShortageTab
               items={shortageItems}
               onAddShortageItem={handleAddShortageItem}
+              onUpdateShortageItem={handleUpdateShortageItem}
               onOrderNow={handleOrderNow}
               onDeleteShortageItem={handleDeleteShortageItem}
             />
@@ -362,6 +408,7 @@ export function App() {
               pantryItems={pantryItems}
               shoppingItems={shoppingItems}
               onAddShoppingItem={handleAddShoppingItem}
+              onUpdateShoppingItem={handleUpdateShoppingItem}
               onDeleteShoppingItem={handleDeleteShoppingItem}
               onMoveToPantry={handleMoveToPantry}
             />
@@ -376,24 +423,24 @@ export function App() {
           aria-live="polite"
           className="fixed bottom-20 left-0 right-0 z-40 mx-auto max-w-md px-4"
         >
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-[#1F2933] px-4 py-3 text-xs text-white shadow-lg dark:border dark:border-[#2E3A34] dark:bg-[#222D28]">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-[#1F2933] px-4 py-3 text-sm text-white shadow-lg dark:border dark:border-[#2E3A34] dark:bg-[#222D28]">
             <span className="font-medium">{toast.message}</span>
             {toast.usedItem && (
               <div className="flex items-center gap-2">
                 <button
                   type="button"
                   onClick={() => handleSendUsedToShopping(toast.usedItem!)}
-                  className="inline-flex items-center gap-1 rounded-full bg-white/15 px-2.5 py-1 text-[11px] font-medium text-white transition-colors hover:bg-white/25"
+                  className="inline-flex items-center gap-1 rounded-full bg-white/15 px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-white/25"
                 >
-                  <ShoppingBag className="h-3 w-3" />
+                  <ShoppingBag className="h-3.5 w-3.5" />
                   Add to Shopping List
                 </button>
                 <button
                   type="button"
                   onClick={() => handleUndoUsed(toast.usedItem!)}
-                  className="inline-flex items-center gap-1 rounded-full bg-[#4A7C59] px-2.5 py-1 text-[11px] font-semibold text-white transition-opacity hover:opacity-90"
+                  className="inline-flex items-center gap-1 rounded-full bg-[#4A7C59] px-3 py-1.5 text-xs font-semibold text-white transition-opacity hover:opacity-90"
                 >
-                  <RotateCcw className="h-3 w-3" />
+                  <RotateCcw className="h-3.5 w-3.5" />
                   Undo
                 </button>
               </div>

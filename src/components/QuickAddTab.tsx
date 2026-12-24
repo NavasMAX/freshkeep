@@ -6,12 +6,21 @@ import {
   ChevronUp,
   ImagePlus,
   Loader2,
+  Minus,
   Plus,
   Sparkles,
+  Upload,
   X,
 } from 'lucide-react'
 import { GROCERY_PRESETS } from '../data/seedData'
-import type { GroceryPreset, PantryItem, StorageZone } from '../types'
+import {
+  formatQuantity,
+  QUANTITY_UNITS,
+  type GroceryPreset,
+  type PantryItem,
+  type QuantityUnit,
+  type StorageZone,
+} from '../types'
 import {
   addDaysToDateString,
   formatShortDate,
@@ -43,6 +52,8 @@ export function QuickAddTab({ onAddItem }: QuickAddTabProps) {
   const [category, setCategory] = useState('Groceries')
   const [storageZone, setStorageZone] = useState<StorageZone>('Fridge')
   const [manualZoneChosen, setManualZoneChosen] = useState(false)
+  const [quantity, setQuantity] = useState<string>('1')
+  const [unit, setUnit] = useState<QuantityUnit>('pack')
   const [expiryDate, setExpiryDate] = useState(() =>
     addDaysToDateString(today, 7),
   )
@@ -54,11 +65,14 @@ export function QuickAddTab({ onAddItem }: QuickAddTabProps) {
   const itemPhotoInputRef = useRef<HTMLInputElement | null>(null)
 
   // OCR state
-  const fileInputRef = useRef<HTMLInputElement | null>(null)
+  const cameraInputRef = useRef<HTMLInputElement | null>(null)
+  const galleryInputRef = useRef<HTMLInputElement | null>(null)
   const [previewUrl, setPreviewUrl] = useState<string | null>(null)
   const [isScanning, setIsScanning] = useState(false)
   const [scanProgress, setScanProgress] = useState(0)
   const [ocrMatchedDate, setOcrMatchedDate] = useState<string | null>(null)
+  const [ocrMatchedQtyLabel, setOcrMatchedQtyLabel] = useState<string | null>(null)
+  const [ocrUsedFallback, setOcrUsedFallback] = useState(false)
   const [ocrAlternatives, setOcrAlternatives] = useState<string[]>([])
   const [ocrNoMatch, setOcrNoMatch] = useState(false)
   const [ocrError, setOcrError] = useState<string | null>(null)
@@ -98,11 +112,20 @@ export function QuickAddTab({ onAddItem }: QuickAddTabProps) {
     setManualZoneChosen(false)
     setCategory(preset.category)
     setStorageZone(preset.storageZone)
+    if (preset.defaultQuantity) setQuantity(String(preset.defaultQuantity))
+    if (preset.defaultUnit) setUnit(preset.defaultUnit)
     setExpiryDate(addDaysToDateString(getTodayString(), preset.unopenedDays))
     setOpenedShelfLifeDays(
       preset.openedShelfLifeDays ? String(preset.openedShelfLifeDays) : '',
     )
     setIconPickerOpen(false)
+  }
+
+  const adjustQuantity = (delta: number) => {
+    const step = unit === 'g' || unit === 'ml' ? 50 : unit === 'kg' || unit === 'L' ? 0.5 : 1
+    const current = Number(quantity) || 0
+    const next = Math.max(0.1, Number((current + delta * step).toFixed(2)))
+    setQuantity(Number.isInteger(next) ? String(next) : String(next))
   }
 
   const handleItemPhotoSelected = async (
@@ -144,6 +167,8 @@ export function QuickAddTab({ onAddItem }: QuickAddTabProps) {
     setIsScanning(true)
     setScanProgress(0)
     setOcrMatchedDate(null)
+    setOcrMatchedQtyLabel(null)
+    setOcrUsedFallback(false)
     setOcrAlternatives([])
     setOcrNoMatch(false)
     setOcrError(null)
@@ -155,6 +180,15 @@ export function QuickAddTab({ onAddItem }: QuickAddTabProps) {
         setScanProgress(pct)
       })
       setRawOcrText(result.rawText)
+      setOcrUsedFallback(result.usedFallbackPass)
+
+      if (result.detectedQuantity) {
+        setQuantity(String(result.detectedQuantity.quantity))
+        setUnit(result.detectedQuantity.unit)
+        setOcrMatchedQtyLabel(
+          formatQuantity(result.detectedQuantity.quantity, result.detectedQuantity.unit),
+        )
+      }
 
       if (result.primaryDate) {
         setExpiryDate(result.primaryDate)
@@ -169,9 +203,8 @@ export function QuickAddTab({ onAddItem }: QuickAddTabProps) {
       )
     } finally {
       setIsScanning(false)
-      if (fileInputRef.current) {
-        fileInputRef.current.value = ''
-      }
+      if (cameraInputRef.current) cameraInputRef.current.value = ''
+      if (galleryInputRef.current) galleryInputRef.current.value = ''
     }
   }
 
@@ -181,10 +214,13 @@ export function QuickAddTab({ onAddItem }: QuickAddTabProps) {
     if (!trimmedName || !expiryDate) return
 
     const parsedOpenedDays = Number(openedShelfLifeDays)
+    const parsedQty = Number(quantity)
     onAddItem({
       name: trimmedName,
       emoji,
       photoUrl,
+      quantity: Number.isFinite(parsedQty) && parsedQty > 0 ? parsedQty : undefined,
+      unit: Number.isFinite(parsedQty) && parsedQty > 0 ? unit : undefined,
       notes: notes.trim() || undefined,
       category,
       storageZone,
@@ -202,9 +238,13 @@ export function QuickAddTab({ onAddItem }: QuickAddTabProps) {
     setManualIconChosen(false)
     setManualZoneChosen(false)
     setSelectedPresetId(null)
+    setQuantity('1')
+    setUnit('pack')
     setOpenedShelfLifeDays('')
     setNotes('')
     setOcrMatchedDate(null)
+    setOcrMatchedQtyLabel(null)
+    setOcrUsedFallback(false)
     setOcrAlternatives([])
     setOcrNoMatch(false)
     setOcrError(null)
@@ -217,24 +257,24 @@ export function QuickAddTab({ onAddItem }: QuickAddTabProps) {
 
   return (
     <div className="space-y-5">
-      <header className="rounded-3xl bg-gradient-to-br from-[#EDF5EF] via-[#F6FAF7] to-white p-4 border border-[#DCEADF] dark:border-[#2A3B31] dark:from-[#1A2620] dark:via-[#17201C] dark:to-[#1B2320]">
-        <div className="flex items-center gap-2">
-          <span className="inline-flex h-7 w-7 items-center justify-center rounded-xl bg-[#4A7C59] text-white">
-            <Sparkles className="h-3.5 w-3.5" />
+      <header className="rounded-3xl border border-[#DCEADF] bg-gradient-to-br from-[#EDF5EF] via-[#F6FAF7] to-white p-4 dark:border-[#2A3B31] dark:from-[#1A2620] dark:via-[#17201C] dark:to-[#1B2320]">
+        <div className="flex items-center gap-2.5">
+          <span className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-[#4A7C59] text-white">
+            <Sparkles className="h-4 w-4" />
           </span>
-          <h1 className="text-lg font-semibold tracking-tight text-[#1F2933] dark:text-[#F1F5F3]">
+          <h1 className="text-xl font-bold tracking-tight text-[#1F2933] dark:text-[#F1F5F3]">
             Quick Add
           </h1>
         </div>
-        <p className="mt-1 text-xs text-[#5F6C7B] dark:text-[#9CA8A3]">
-          Scan a package date, tap a preset, or type an item to auto-match its icon.
+        <p className="mt-1.5 text-sm text-[#5F6C7B] dark:text-[#9CA8A3]">
+          Scan a package label, tap a preset, or type an item with its count / weight.
         </p>
       </header>
 
       {/* OCR Scanner Card */}
       <section className="rounded-2xl border border-[#EAE7DF] bg-white p-4 shadow-[0_2px_8px_rgba(31,41,51,0.03)] dark:border-[#2A3530] dark:bg-[#1B2320]">
         <input
-          ref={fileInputRef}
+          ref={cameraInputRef}
           type="file"
           accept="image/*"
           capture="environment"
@@ -242,44 +282,69 @@ export function QuickAddTab({ onAddItem }: QuickAddTabProps) {
           className="hidden"
           id="ocr-camera-input"
         />
+        <input
+          ref={galleryInputRef}
+          type="file"
+          accept="image/*"
+          onChange={handleImageSelected}
+          className="hidden"
+          id="ocr-gallery-input"
+        />
 
-        <button
-          type="button"
-          disabled={isScanning}
-          onClick={() => fileInputRef.current?.click()}
-          className="flex w-full items-center justify-center gap-2.5 rounded-xl bg-[#4A7C59] px-4 py-3.5 text-sm font-semibold text-white shadow-sm transition-all hover:bg-[#3F6B4C] active:scale-[0.99] disabled:opacity-70"
-        >
-          {isScanning ? (
-            <>
-              <Loader2 className="h-4 w-4 animate-spin" />
-              <span>Reading printed date... {scanProgress}%</span>
-            </>
-          ) : (
-            <>
-              <Camera className="h-4 w-4" />
-              <span>Scan Printed Expiry Date</span>
-            </>
-          )}
-        </button>
-        <p className="mt-2 text-center text-[11px] text-[#5F6C7B]">
-          No barcode needed — point camera at printed EXP, BB, or Use By date on the product.
+        <div className="grid grid-cols-[1fr_auto] gap-2">
+          <button
+            type="button"
+            disabled={isScanning}
+            onClick={() => cameraInputRef.current?.click()}
+            className="flex items-center justify-center gap-2 rounded-xl bg-[#4A7C59] px-4 py-3.5 text-base font-semibold text-white shadow-sm transition-all hover:bg-[#3F6B4C] active:scale-[0.99] disabled:opacity-70"
+          >
+            {isScanning ? (
+              <>
+                <Loader2 className="h-5 w-5 animate-spin" />
+                <span>Scanning... {scanProgress}%</span>
+              </>
+            ) : (
+              <>
+                <Camera className="h-5 w-5" />
+                <span>Scan Label</span>
+              </>
+            )}
+          </button>
+
+          <button
+            type="button"
+            disabled={isScanning}
+            onClick={() => galleryInputRef.current?.click()}
+            aria-label="Upload photo from gallery"
+            title="Upload photo from gallery"
+            className="flex items-center justify-center gap-1.5 rounded-xl border border-[#D4E2D8] bg-[#F3F8F4] px-3.5 py-3.5 text-sm font-semibold text-[#3B6849] transition-colors hover:bg-[#E5F1E8] disabled:opacity-60 dark:border-[#32473B] dark:bg-[#233229] dark:text-[#9FD0AE]"
+          >
+            <Upload className="h-4 w-4" />
+            <span>Photo</span>
+          </button>
+        </div>
+
+        <p className="mt-2 text-center text-xs text-[#5F6C7B] dark:text-[#9CA8A3]">
+          Reads printed EXP, BB, Use By dates and weight/pack counts (e.g., 500g, 1 kg).
         </p>
 
         {/* Thumbnail + Progress / Result */}
         {previewUrl && (
-          <div className="mt-3.5 flex items-start gap-3 rounded-xl bg-[#FAF9F6] p-2.5">
+          <div className="mt-3.5 flex items-start gap-3 rounded-xl bg-[#FAF9F6] p-3 dark:bg-[#141A18]">
             <img
               src={previewUrl}
               alt="Scanned packaging preview"
-              className="h-16 w-16 shrink-0 rounded-lg border border-[#E6E4DD] object-cover"
+              className="h-16 w-16 shrink-0 rounded-lg border border-[#E6E4DD] object-cover dark:border-[#2E3A34]"
             />
-            <div className="min-w-0 flex-1 text-xs">
+            <div className="min-w-0 flex-1 text-sm">
               {isScanning && (
                 <div className="space-y-1.5 pt-1">
-                  <p className="font-medium text-[#1F2933]">
-                    Reading label... {scanProgress}%
+                  <p className="font-medium text-[#1F2933] dark:text-[#F1F5F3]">
+                    {scanProgress >= 60 && ocrUsedFallback
+                      ? 'Boosting contrast...'
+                      : `Reading label... ${scanProgress}%`}
                   </p>
-                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#E6E4DD]">
+                  <div className="h-2 w-full overflow-hidden rounded-full bg-[#E6E4DD] dark:bg-[#2A3530]">
                     <div
                       className="h-full rounded-full bg-[#4A7C59] transition-all duration-200"
                       style={{ width: `${scanProgress}%` }}
@@ -288,16 +353,26 @@ export function QuickAddTab({ onAddItem }: QuickAddTabProps) {
                 </div>
               )}
 
-              {!isScanning && ocrMatchedDate && (
+              {!isScanning && (ocrMatchedDate || ocrMatchedQtyLabel) && (
                 <div className="space-y-2">
-                  <div className="inline-flex items-center gap-1.5 rounded-full bg-[#EAF3ED] px-2.5 py-1 font-medium text-[#3B6849]">
-                    <CheckCircle2 className="h-3.5 w-3.5" />
-                    <span>Auto-filled: {formatShortDate(ocrMatchedDate)}</span>
+                  <div className="flex flex-wrap gap-1.5">
+                    {ocrMatchedDate && (
+                      <div className="inline-flex items-center gap-1.5 rounded-full bg-[#EAF3ED] px-2.5 py-1 text-xs font-semibold text-[#3B6849] dark:bg-[#23362B] dark:text-[#9FD0AE]">
+                        <CheckCircle2 className="h-3.5 w-3.5" />
+                        <span>Expiry: {formatShortDate(ocrMatchedDate)}</span>
+                      </div>
+                    )}
+                    {ocrMatchedQtyLabel && (
+                      <div className="inline-flex items-center gap-1.5 rounded-full bg-[#E6F2F5] px-2.5 py-1 text-xs font-semibold text-[#236170] dark:bg-[#1D353C] dark:text-[#8CD4E6]">
+                        <CheckCircle2 className="h-3.5 w-3.5" />
+                        <span>Qty: {ocrMatchedQtyLabel}</span>
+                      </div>
+                    )}
                   </div>
 
                   {ocrAlternatives.length > 0 && (
                     <div>
-                      <p className="mb-1 text-[11px] text-[#5F6C7B]">
+                      <p className="mb-1 text-xs text-[#5F6C7B] dark:text-[#9CA8A3]">
                         Other dates found:
                       </p>
                       <div className="flex flex-wrap gap-1.5">
@@ -309,10 +384,10 @@ export function QuickAddTab({ onAddItem }: QuickAddTabProps) {
                               setExpiryDate(alt)
                               setOcrMatchedDate(alt)
                             }}
-                            className={`rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                            className={`rounded-full border px-2.5 py-1 text-xs font-medium transition-colors ${
                               expiryDate === alt
                                 ? 'border-[#4A7C59] bg-[#EAF3ED] text-[#3B6849]'
-                                : 'border-[#E6E4DD] bg-white text-[#1F2933] hover:bg-[#F3F1EB]'
+                                : 'border-[#E6E4DD] bg-white text-[#1F2933] hover:bg-[#F3F1EB] dark:border-[#2E3A34] dark:bg-[#1B2320] dark:text-[#E2E8E5]'
                             }`}
                           >
                             {formatShortDate(alt)}
@@ -326,38 +401,39 @@ export function QuickAddTab({ onAddItem }: QuickAddTabProps) {
 
               {!isScanning && ocrNoMatch && (
                 <div className="space-y-1.5">
-                  <p className="font-medium text-[#5F6C7B]">
-                    No clear date spotted — pick one below.
+                  <p className="font-medium text-[#5F6C7B] dark:text-[#9CA8A3]">
+                    No clear date spotted — pick one below or try a closer photo.
                   </p>
-                  {rawOcrText && (
-                    <div>
-                      <button
-                        type="button"
-                        onClick={() => setShowRawText((s) => !s)}
-                        className="inline-flex items-center gap-1 text-[11px] font-medium text-[#4A7C59]"
-                      >
-                        {showRawText ? (
-                          <>
-                            <ChevronUp className="h-3 w-3" /> Hide detected text
-                          </>
-                        ) : (
-                          <>
-                            <ChevronDown className="h-3 w-3" /> View detected text
-                          </>
-                        )}
-                      </button>
-                      {showRawText && (
-                        <pre className="mt-1.5 max-h-24 overflow-auto whitespace-pre-wrap rounded-lg border border-[#E6E4DD] bg-white p-2 text-[10px] text-[#5F6C7B]">
-                          {rawOcrText}
-                        </pre>
-                      )}
-                    </div>
+                </div>
+              )}
+
+              {!isScanning && rawOcrText && (
+                <div className="mt-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setShowRawText((s) => !s)}
+                    className="inline-flex items-center gap-1 text-xs font-medium text-[#4A7C59] dark:text-[#8EC89F]"
+                  >
+                    {showRawText ? (
+                      <>
+                        <ChevronUp className="h-3.5 w-3.5" /> Hide detected text
+                      </>
+                    ) : (
+                      <>
+                        <ChevronDown className="h-3.5 w-3.5" /> View detected text
+                      </>
+                    )}
+                  </button>
+                  {showRawText && (
+                    <pre className="mt-1.5 max-h-28 overflow-auto whitespace-pre-wrap rounded-lg border border-[#E6E4DD] bg-white p-2 text-xs text-[#5F6C7B] dark:border-[#2E3A34] dark:bg-[#1B2320] dark:text-[#B5C0BB]">
+                      {rawOcrText}
+                    </pre>
                   )}
                 </div>
               )}
 
               {!isScanning && ocrError && (
-                <p className="text-[#A63A3A]">{ocrError}</p>
+                <p className="text-sm text-[#A63A3A] dark:text-[#F49C9C]">{ocrError}</p>
               )}
             </div>
           </div>
@@ -366,7 +442,7 @@ export function QuickAddTab({ onAddItem }: QuickAddTabProps) {
 
       {/* One-Tap Presets */}
       <section>
-        <h2 className="mb-2.5 text-xs font-semibold uppercase tracking-wider text-[#5F6C7B]">
+        <h2 className="mb-2.5 text-xs font-semibold uppercase tracking-wider text-[#5F6C7B] dark:text-[#9CA8A3]">
           One-Tap Presets
         </h2>
         <div className="grid grid-cols-4 gap-2">
@@ -383,8 +459,8 @@ export function QuickAddTab({ onAddItem }: QuickAddTabProps) {
                     : 'border-[#EAE7DF] bg-white text-[#1F2933] hover:border-[#CFCBC0] dark:border-[#2A3530] dark:bg-[#1B2320] dark:text-[#E2E8E5]'
                 }`}
               >
-                <span className="text-xl leading-none">{preset.emoji}</span>
-                <span className="line-clamp-1 text-[11px] font-medium">
+                <span className="text-2xl leading-none">{preset.emoji}</span>
+                <span className="line-clamp-1 text-xs font-medium">
                   {preset.name}
                 </span>
               </button>
@@ -398,7 +474,6 @@ export function QuickAddTab({ onAddItem }: QuickAddTabProps) {
         onSubmit={handleSubmit}
         className="space-y-4 rounded-2xl border border-[#EAE7DF] bg-white p-4 shadow-[0_2px_8px_rgba(31,41,51,0.03)] dark:border-[#2A3530] dark:bg-[#1B2320]"
       >
-        {/* Hidden input for custom item photo */}
         <input
           ref={itemPhotoInputRef}
           type="file"
@@ -411,12 +486,12 @@ export function QuickAddTab({ onAddItem }: QuickAddTabProps) {
           <div className="mb-1.5 flex items-center justify-between">
             <label
               htmlFor="item-name"
-              className="text-xs font-medium text-[#5F6C7B]"
+              className="text-sm font-medium text-[#5F6C7B] dark:text-[#9CA8A3]"
             >
               Item name &amp; icon
             </label>
-            <span className="text-[11px] text-[#4A7C59]">
-              Tap icon to change or add photo
+            <span className="text-xs text-[#4A7C59] dark:text-[#8EC89F]">
+              Tap icon to change
             </span>
           </div>
 
@@ -425,7 +500,7 @@ export function QuickAddTab({ onAddItem }: QuickAddTabProps) {
               type="button"
               onClick={() => setIconPickerOpen((prev) => !prev)}
               aria-label="Choose item icon or photo"
-              className="relative flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-[#D8E5DC] bg-[#F3F8F4] text-xl transition-colors hover:border-[#4A7C59]"
+              className="relative flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-[#D8E5DC] bg-[#F3F8F4] text-2xl transition-colors hover:border-[#4A7C59] dark:border-[#32473B] dark:bg-[#233229]"
             >
               {photoUrl ? (
                 <img
@@ -445,15 +520,14 @@ export function QuickAddTab({ onAddItem }: QuickAddTabProps) {
               value={name}
               onChange={(e) => handleNameChange(e.target.value)}
               placeholder="e.g., Strawberries, Salmon, Oats..."
-              className="h-11 w-full rounded-xl border border-[#E6E4DD] bg-[#FAF9F6] px-3 text-sm text-[#1F2933] placeholder:text-[#9AA5B1] focus:border-[#4A7C59] focus:bg-white focus:outline-none"
+              className="h-12 w-full rounded-xl border border-[#E6E4DD] bg-[#FAF9F6] px-3.5 text-base text-[#1F2933] placeholder:text-[#9AA5B1] focus:border-[#4A7C59] focus:bg-white focus:outline-none dark:border-[#2E3A34] dark:bg-[#141A18] dark:text-[#F1F5F3] dark:focus:bg-[#1B2320]"
             />
           </div>
 
-          {/* Inline Icon & Photo Picker */}
           {iconPickerOpen && (
-            <div className="mt-2.5 rounded-2xl border border-[#E2ECE5] bg-[#F8FBF9] p-3">
+            <div className="mt-2.5 rounded-2xl border border-[#E2ECE5] bg-[#F8FBF9] p-3 dark:border-[#2E3C34] dark:bg-[#141A18]">
               <div className="mb-2 flex items-center justify-between">
-                <span className="text-xs font-semibold text-[#1F2933]">
+                <span className="text-xs font-semibold text-[#1F2933] dark:text-[#F1F5F3]">
                   Pick an icon or photo
                 </span>
                 <div className="flex items-center gap-1.5">
@@ -464,17 +538,17 @@ export function QuickAddTab({ onAddItem }: QuickAddTabProps) {
                         setPhotoUrl(undefined)
                         setManualIconChosen(false)
                       }}
-                      className="inline-flex items-center gap-1 rounded-full bg-[#FDECEC] px-2.5 py-1 text-[11px] font-medium text-[#A63A3A]"
+                      className="inline-flex items-center gap-1 rounded-full bg-[#FDECEC] px-2.5 py-1 text-xs font-medium text-[#A63A3A]"
                     >
-                      <X className="h-3 w-3" /> Remove photo
+                      <X className="h-3.5 w-3.5" /> Remove
                     </button>
                   )}
                   <button
                     type="button"
                     onClick={() => itemPhotoInputRef.current?.click()}
-                    className="inline-flex items-center gap-1 rounded-full bg-[#4A7C59] px-2.5 py-1 text-[11px] font-medium text-white"
+                    className="inline-flex items-center gap-1 rounded-full bg-[#4A7C59] px-2.5 py-1 text-xs font-medium text-white"
                   >
-                    <ImagePlus className="h-3 w-3" /> Upload Photo
+                    <ImagePlus className="h-3.5 w-3.5" /> Upload Photo
                   </button>
                 </div>
               </div>
@@ -493,7 +567,7 @@ export function QuickAddTab({ onAddItem }: QuickAddTabProps) {
                     className={`flex h-9 items-center justify-center rounded-lg text-lg transition-colors ${
                       !photoUrl && emoji === choice
                         ? 'bg-[#4A7C59]/15 ring-1 ring-[#4A7C59]'
-                        : 'bg-white hover:bg-[#EAF3ED]'
+                        : 'bg-white hover:bg-[#EAF3ED] dark:bg-[#1B2320] dark:hover:bg-[#24322B]'
                     }`}
                   >
                     {choice}
@@ -504,9 +578,60 @@ export function QuickAddTab({ onAddItem }: QuickAddTabProps) {
           )}
         </div>
 
+        {/* Quantity / Weight / Pack / Box */}
+        <div>
+          <label
+            htmlFor="item-quantity"
+            className="mb-1.5 block text-sm font-medium text-[#5F6C7B] dark:text-[#9CA8A3]"
+          >
+            Quantity (count / kg / pack / box)
+          </label>
+          <div className="grid grid-cols-[auto_1fr_auto_1.2fr] gap-2">
+            <button
+              type="button"
+              onClick={() => adjustQuantity(-1)}
+              aria-label="Decrease quantity"
+              className="flex h-11 w-11 items-center justify-center rounded-xl border border-[#E6E4DD] bg-[#FAF9F6] text-[#1F2933] hover:bg-[#EFECE4] dark:border-[#2E3A34] dark:bg-[#141A18] dark:text-[#F1F5F3]"
+            >
+              <Minus className="h-4 w-4" />
+            </button>
+            <input
+              id="item-quantity"
+              type="number"
+              min={0.1}
+              step="any"
+              inputMode="decimal"
+              value={quantity}
+              onChange={(e) => setQuantity(e.target.value)}
+              placeholder="1"
+              className="h-11 w-full rounded-xl border border-[#E6E4DD] bg-[#FAF9F6] px-2 text-center text-base font-semibold text-[#1F2933] focus:border-[#4A7C59] focus:bg-white focus:outline-none dark:border-[#2E3A34] dark:bg-[#141A18] dark:text-[#F1F5F3]"
+            />
+            <button
+              type="button"
+              onClick={() => adjustQuantity(1)}
+              aria-label="Increase quantity"
+              className="flex h-11 w-11 items-center justify-center rounded-xl border border-[#E6E4DD] bg-[#FAF9F6] text-[#1F2933] hover:bg-[#EFECE4] dark:border-[#2E3A34] dark:bg-[#141A18] dark:text-[#F1F5F3]"
+            >
+              <Plus className="h-4 w-4" />
+            </button>
+            <select
+              aria-label="Quantity unit"
+              value={unit}
+              onChange={(e) => setUnit(e.target.value as QuantityUnit)}
+              className="h-11 w-full rounded-xl border border-[#E6E4DD] bg-[#FAF9F6] px-2.5 text-sm font-medium text-[#1F2933] focus:border-[#4A7C59] focus:bg-white focus:outline-none dark:border-[#2E3A34] dark:bg-[#141A18] dark:text-[#F1F5F3]"
+            >
+              {QUANTITY_UNITS.map((u) => (
+                <option key={u.value} value={u.value}>
+                  {u.label}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+
         {/* Storage Zone */}
         <div>
-          <span className="mb-1.5 block text-xs font-medium text-[#5F6C7B]">
+          <span className="mb-1.5 block text-sm font-medium text-[#5F6C7B] dark:text-[#9CA8A3]">
             Storage zone
           </span>
           <div className="grid grid-cols-3 gap-2">
@@ -520,10 +645,10 @@ export function QuickAddTab({ onAddItem }: QuickAddTabProps) {
                     setStorageZone(zone)
                     setManualZoneChosen(true)
                   }}
-                  className={`rounded-xl border py-2 text-xs font-medium transition-colors ${
+                  className={`rounded-xl border py-2.5 text-sm font-medium transition-colors ${
                     active
-                      ? 'border-[#4A7C59] bg-[#EAF3ED] text-[#3B6849]'
-                      : 'border-[#E6E4DD] bg-[#FAF9F6] text-[#5F6C7B] hover:text-[#1F2933]'
+                      ? 'border-[#4A7C59] bg-[#EAF3ED] text-[#3B6849] dark:bg-[#23362B] dark:text-[#9FD0AE]'
+                      : 'border-[#E6E4DD] bg-[#FAF9F6] text-[#5F6C7B] hover:text-[#1F2933] dark:border-[#2E3A34] dark:bg-[#141A18] dark:text-[#9CA8A3]'
                   }`}
                 >
                   {zone}
@@ -537,7 +662,7 @@ export function QuickAddTab({ onAddItem }: QuickAddTabProps) {
         <div>
           <label
             htmlFor="expiry-date"
-            className="mb-1.5 block text-xs font-medium text-[#5F6C7B]"
+            className="mb-1.5 block text-sm font-medium text-[#5F6C7B] dark:text-[#9CA8A3]"
           >
             Expiry date
           </label>
@@ -550,7 +675,7 @@ export function QuickAddTab({ onAddItem }: QuickAddTabProps) {
               setExpiryDate(e.target.value)
               setOcrMatchedDate(null)
             }}
-            className="h-10 w-full rounded-xl border border-[#E6E4DD] bg-[#FAF9F6] px-3 text-sm text-[#1F2933] focus:border-[#4A7C59] focus:bg-white focus:outline-none"
+            className="h-11 w-full rounded-xl border border-[#E6E4DD] bg-[#FAF9F6] px-3 text-base text-[#1F2933] focus:border-[#4A7C59] focus:bg-white focus:outline-none dark:border-[#2E3A34] dark:bg-[#141A18] dark:text-[#F1F5F3]"
           />
           <div className="mt-2 flex flex-wrap gap-1.5">
             {QUICK_DAY_CHIPS.map((days) => (
@@ -558,7 +683,7 @@ export function QuickAddTab({ onAddItem }: QuickAddTabProps) {
                 key={days}
                 type="button"
                 onClick={() => handleQuickDays(days)}
-                className="rounded-full border border-[#E6E4DD] bg-[#FAF9F6] px-2.5 py-1 text-xs font-medium text-[#5F6C7B] transition-colors hover:border-[#4A7C59] hover:text-[#4A7C59]"
+                className="rounded-full border border-[#E6E4DD] bg-[#FAF9F6] px-3 py-1 text-xs font-medium text-[#5F6C7B] transition-colors hover:border-[#4A7C59] hover:text-[#4A7C59] dark:border-[#2E3A34] dark:bg-[#141A18] dark:text-[#B5C0BB]"
               >
                 +{days}d
               </button>
@@ -571,7 +696,7 @@ export function QuickAddTab({ onAddItem }: QuickAddTabProps) {
           <div>
             <label
               htmlFor="opened-days"
-              className="mb-1.5 block text-xs font-medium text-[#5F6C7B]"
+              className="mb-1.5 block text-sm font-medium text-[#5F6C7B] dark:text-[#9CA8A3]"
             >
               Days after opening
             </label>
@@ -584,15 +709,15 @@ export function QuickAddTab({ onAddItem }: QuickAddTabProps) {
               value={openedShelfLifeDays}
               onChange={(e) => setOpenedShelfLifeDays(e.target.value)}
               placeholder="e.g., 3"
-              className="h-10 w-full rounded-xl border border-[#E6E4DD] bg-[#FAF9F6] px-3 text-sm text-[#1F2933] placeholder:text-[#9AA5B1] focus:border-[#4A7C59] focus:bg-white focus:outline-none"
+              className="h-11 w-full rounded-xl border border-[#E6E4DD] bg-[#FAF9F6] px-3 text-base text-[#1F2933] placeholder:text-[#9AA5B1] focus:border-[#4A7C59] focus:bg-white focus:outline-none dark:border-[#2E3A34] dark:bg-[#141A18] dark:text-[#F1F5F3]"
             />
           </div>
           <div>
             <label
               htmlFor="item-notes"
-              className="mb-1.5 block text-xs font-medium text-[#5F6C7B]"
+              className="mb-1.5 block text-sm font-medium text-[#5F6C7B] dark:text-[#9CA8A3]"
             >
-              Additional info
+              Notes
             </label>
             <input
               id="item-notes"
@@ -600,7 +725,7 @@ export function QuickAddTab({ onAddItem }: QuickAddTabProps) {
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
               placeholder="e.g., Top shelf"
-              className="h-10 w-full rounded-xl border border-[#E6E4DD] bg-[#FAF9F6] px-3 text-sm text-[#1F2933] placeholder:text-[#9AA5B1] focus:border-[#4A7C59] focus:bg-white focus:outline-none"
+              className="h-11 w-full rounded-xl border border-[#E6E4DD] bg-[#FAF9F6] px-3 text-base text-[#1F2933] placeholder:text-[#9AA5B1] focus:border-[#4A7C59] focus:bg-white focus:outline-none dark:border-[#2E3A34] dark:bg-[#141A18] dark:text-[#F1F5F3]"
             />
           </div>
         </div>
@@ -608,9 +733,9 @@ export function QuickAddTab({ onAddItem }: QuickAddTabProps) {
         <button
           type="submit"
           disabled={!name.trim() || !expiryDate}
-          className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#4A7C59] py-3 text-sm font-semibold text-white shadow-sm transition-all hover:bg-[#3F6B4C] active:scale-[0.99] disabled:opacity-45"
+          className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#4A7C59] py-3.5 text-base font-semibold text-white shadow-sm transition-all hover:bg-[#3F6B4C] active:scale-[0.99] disabled:opacity-45"
         >
-          <Plus className="h-4 w-4" />
+          <Plus className="h-5 w-5" />
           Save Item
         </button>
       </form>

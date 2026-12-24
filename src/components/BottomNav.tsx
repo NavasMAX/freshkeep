@@ -87,7 +87,7 @@ export function BottomNav({
                 )}
               </div>
               <span
-                className={`truncate text-[10.5px] leading-none ${
+                className={`truncate text-xs leading-none ${
                   isActive ? 'font-semibold' : 'font-medium'
                 }`}
               >

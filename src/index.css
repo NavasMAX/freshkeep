@@ -11,8 +11,12 @@
     --fk-muted: #5F6C7B;
   }
 
+  html {
+    font-size: 17px;
+  }
+
   html.font-large {
-    font-size: 18px;
+    font-size: 19px;
   }
 
   html,
