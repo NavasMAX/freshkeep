@@ -13,6 +13,8 @@ create table if not exists public.freshkeep_state (
 
 alter table public.freshkeep_state enable row level security;
 
+grant select, insert, update, delete on public.freshkeep_state to anon, authenticated;
+
 create policy "Allow shared kitchen read/write"
   on public.freshkeep_state
   for all
@@ -21,12 +23,16 @@ create policy "Allow shared kitchen read/write"
 
 alter publication supabase_realtime add table public.freshkeep_state;`
 
+export const DEFAULT_SUPABASE_URL = 'https://doofzhbxtdhrcxgljkqf.supabase.co'
+export const DEFAULT_SUPABASE_ANON_KEY =
+  'sb_publishable_93Otf9Al4kU7OEbUbROD8w_zw7uMUa9'
+
 export function getDefaultCloudSyncConfig(): CloudSyncConfig {
   return {
-    url: '',
-    anonKey: '',
+    url: DEFAULT_SUPABASE_URL,
+    anonKey: DEFAULT_SUPABASE_ANON_KEY,
     kitchenId: 'my-kitchen',
-    enabled: false,
+    enabled: true,
   }
 }
 
