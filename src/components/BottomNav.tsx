@@ -1,4 +1,10 @@
-import { AlertCircle, Clock, PlusCircle, ShoppingBag } from 'lucide-react'
+import {
+  AlertCircle,
+  Clock,
+  PlusCircle,
+  ShoppingBag,
+  UtensilsCrossed,
+} from 'lucide-react'
 import type { TabId } from '../types'
 
 interface BottomNavProps {
@@ -30,8 +36,13 @@ export function BottomNav({
     },
     {
       id: 'quick-add',
-      label: 'Quick Add',
+      label: 'Add',
       icon: PlusCircle,
+    },
+    {
+      id: 'daily-food',
+      label: 'Daily Food',
+      icon: UtensilsCrossed,
     },
     {
       id: 'shortage',
@@ -41,7 +52,7 @@ export function BottomNav({
     },
     {
       id: 'shop-search',
-      label: 'Grocery List',
+      label: 'Grocery',
       icon: ShoppingBag,
       badge: shoppingCount > 0 ? shoppingCount : undefined,
     },
@@ -52,7 +63,7 @@ export function BottomNav({
       aria-label="Primary navigation"
       className="fixed bottom-0 left-0 right-0 z-30 border-t border-[#E2E4E8] bg-[#F2F3F5]/95 backdrop-blur-md pb-safe dark:border-[#27312D] dark:bg-[#171E1B]/95"
     >
-      <div className="mx-auto grid max-w-md grid-cols-4 gap-1 px-2 pt-2">
+      <div className="mx-auto grid max-w-md grid-cols-5 gap-0.5 px-1.5 pt-2">
         {navItems.map((item) => {
           const Icon = item.icon
           const isActive = activeTab === item.id
@@ -62,7 +73,7 @@ export function BottomNav({
               type="button"
               onClick={() => onSelectTab(item.id)}
               aria-current={isActive ? 'page' : undefined}
-              className={`relative flex flex-col items-center gap-1 rounded-2xl px-1.5 py-1.5 transition-all ${
+              className={`relative flex flex-col items-center gap-1 rounded-2xl px-1 py-1.5 transition-all ${
                 isActive
                   ? 'bg-[#E5E7EB] text-[#4A7C59] shadow-[inset_0_1px_0_rgba(255,255,255,0.6)] dark:bg-[#24302A] dark:text-[#8EC89F] dark:shadow-none'
                   : 'text-[#6B7280] hover:bg-[#E8EAED]/60 hover:text-[#1F2933] dark:text-[#8F9C96] dark:hover:bg-[#1E2723] dark:hover:text-[#F1F5F3]'
@@ -76,7 +87,7 @@ export function BottomNav({
                 />
                 {item.badge !== undefined && (
                   <span
-                    className={`absolute -right-3 -top-2 flex h-5 min-w-[20px] items-center justify-center rounded-full px-1.5 text-[11px] font-bold shadow-sm ring-2 ring-[#F2F3F5] dark:ring-[#171E1B] ${
+                    className={`absolute -right-2.5 -top-2 flex h-4 min-w-[16px] items-center justify-center rounded-full px-1 text-[10px] font-bold shadow-sm ring-2 ring-[#F2F3F5] dark:ring-[#171E1B] ${
                       isActive
                         ? 'bg-[#4A7C59] text-white'
                         : 'bg-[#6B7280] text-white dark:bg-[#3A4741]'
@@ -87,7 +98,7 @@ export function BottomNav({
                 )}
               </div>
               <span
-                className={`truncate text-xs leading-none ${
+                className={`max-w-full truncate text-[11px] leading-none ${
                   isActive ? 'font-semibold' : 'font-medium'
                 }`}
               >

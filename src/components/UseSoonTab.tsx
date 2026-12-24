@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   Calendar,
   Check,
+  Cloud,
   ImagePlus,
   Leaf,
   Minus,
@@ -50,6 +51,8 @@ interface UseSoonTabProps {
   onToggleDarkMode: () => void
   largeFont: boolean
   onToggleLargeFont: () => void
+  cloudSyncEnabled: boolean
+  onOpenCloudSync: () => void
 }
 
 type ZoneFilter = 'All' | StorageZone
@@ -95,6 +98,8 @@ export function UseSoonTab({
   onToggleDarkMode,
   largeFont,
   onToggleLargeFont,
+  cloudSyncEnabled,
+  onOpenCloudSync,
 }: UseSoonTabProps) {
   const [zoneFilter, setZoneFilter] = useState<ZoneFilter>('All')
   const [searchQuery, setSearchQuery] = useState('')
@@ -313,6 +318,29 @@ export function UseSoonTab({
                       }`}
                     >
                       {largeFont ? 'ON' : 'OFF'}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSettingsOpen(false)
+                      onOpenCloudSync()
+                    }}
+                    className="flex w-full items-center justify-between rounded-xl px-3 py-2 text-left text-sm font-medium text-[#1F2933] transition-colors hover:bg-[#FAF9F6] dark:text-[#F1F5F3] dark:hover:bg-[#26312C]"
+                  >
+                    <span className="flex items-center gap-2.5">
+                      <Cloud className="h-4 w-4 text-[#4A7C59]" />
+                      Cloud Sync
+                    </span>
+                    <span
+                      className={`rounded-full px-2 py-0.5 text-xs font-semibold ${
+                        cloudSyncEnabled
+                          ? 'bg-[#4A7C59] text-white'
+                          : 'bg-[#EEF0F2] text-[#5F6C7B]'
+                      }`}
+                    >
+                      {cloudSyncEnabled ? 'ON' : 'OFF'}
                     </span>
                   </button>
 

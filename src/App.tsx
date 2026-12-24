@@ -1,10 +1,16 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { RotateCcw, ShoppingBag } from 'lucide-react'
 import { BottomNav } from './components/BottomNav'
+import { CloudSyncModal, type SyncStatus } from './components/CloudSyncModal'
+import { DailyFoodTab } from './components/DailyFoodTab'
 import { QuickAddTab } from './components/QuickAddTab'
 import { ShopSearchTab } from './components/ShopSearchTab'
 import { ShortageTab } from './components/ShortageTab'
 import { UseSoonTab } from './components/UseSoonTab'
+import {
+  createSeedDailyFoodState,
+  MEAL_CATEGORIES,
+} from './data/keralaMenu'
 import {
   createSeedPantryItems,
   createSeedShoppingItems,
@@ -12,6 +18,11 @@ import {
   GROCERY_PRESETS,
 } from './data/seedData'
 import type {
+  CloudSyncConfig,
+  CloudSyncPayload,
+  DailyFoodState,
+  KeralaDish,
+  MealCategory,
   PantryItem,
   QuantityUnit,
   ShoppingItem,
@@ -26,10 +37,19 @@ import {
   getTodayString,
 } from './utils/dateUtils'
 import { findItemIcon } from './utils/itemIconFinder'
+import {
+  CLOUD_SYNC_CONFIG_KEY,
+  getDefaultCloudSyncConfig,
+  isCloudConfigValid,
+  pullCloudState,
+  pushCloudState,
+  subscribeToCloudState,
+} from './utils/supabaseSync'
 
 const PANTRY_STORAGE_KEY = 'freshkeep_pantry_v1'
 const SHOPPING_STORAGE_KEY = 'freshkeep_shopping_v1'
 const SHORTAGE_STORAGE_KEY = 'freshkeep_shortage_v1'
+const DAILY_FOOD_STORAGE_KEY = 'freshkeep_daily_food_v1'
 const THEME_STORAGE_KEY = 'freshkeep_theme_v1'
 const FONT_SIZE_STORAGE_KEY = 'freshkeep_font_size_v1'
 
@@ -71,6 +91,18 @@ export function App() {
     loadFromStorage(SHORTAGE_STORAGE_KEY, createSeedShortageItems),
   )
 
+  const [dailyFood, setDailyFood] = useState<DailyFoodState>(() => {
+    const loaded = loadFromStorage(DAILY_FOOD_STORAGE_KEY, createSeedDailyFoodState)
+    const today = getTodayString()
+    if (loaded.menuDate !== today) {
+      return {
+        ...loaded,
+        menuDate: today,
+      }
+    }
+    return loaded
+  })
+
   const [darkMode, setDarkMode] = useState<boolean>(() =>
     loadFromStorage(THEME_STORAGE_KEY, () => false),
   )
@@ -79,9 +111,24 @@ export function App() {
     loadFromStorage(FONT_SIZE_STORAGE_KEY, () => false),
   )
 
+  // Centralized Supabase Cloud Sync state
+  const [cloudConfig, setCloudConfig] = useState<CloudSyncConfig>(() =>
+    loadFromStorage(CLOUD_SYNC_CONFIG_KEY, getDefaultCloudSyncConfig),
+  )
+  const [cloudModalOpen, setCloudModalOpen] = useState(false)
+  const [syncStatus, setSyncStatus] = useState<SyncStatus>('off')
+  const [syncMessage, setSyncMessage] = useState(
+    'Not connected — add Supabase URL & key to sync across devices.',
+  )
+  const isApplyingRemoteRef = useRef(false)
+  const lastPushedAtRef = useRef<string>('')
+  const pushTimerRef = useRef<number | null>(null)
+  const hasHydratedCloudRef = useRef(false)
+
   const [toast, setToast] = useState<ToastState | null>(null)
   const toastTimerRef = useRef<number | null>(null)
 
+  // Local cache fallback persistence
   useEffect(() => {
     try {
       localStorage.setItem(PANTRY_STORAGE_KEY, JSON.stringify(pantryItems))
@@ -105,6 +152,22 @@ export function App() {
       // Ignore storage quota errors gracefully
     }
   }, [shortageItems])
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(DAILY_FOOD_STORAGE_KEY, JSON.stringify(dailyFood))
+    } catch {
+      // Ignore storage quota errors gracefully
+    }
+  }, [dailyFood])
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(CLOUD_SYNC_CONFIG_KEY, JSON.stringify(cloudConfig))
+    } catch {
+      // Ignore storage quota errors gracefully
+    }
+  }, [cloudConfig])
 
   useEffect(() => {
     const root = document.documentElement
@@ -131,10 +194,27 @@ export function App() {
 
   useEffect(() => {
     return () => {
-      if (toastTimerRef.current) {
-        window.clearTimeout(toastTimerRef.current)
-      }
+      if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current)
+      if (pushTimerRef.current) window.clearTimeout(pushTimerRef.current)
     }
+  }, [])
+
+  const applyRemotePayload = useCallback((payload: CloudSyncPayload) => {
+    if (payload.updatedAt && payload.updatedAt === lastPushedAtRef.current) {
+      return
+    }
+    isApplyingRemoteRef.current = true
+    if (Array.isArray(payload.pantryItems)) setPantryItems(payload.pantryItems)
+    if (Array.isArray(payload.shoppingItems)) setShoppingItems(payload.shoppingItems)
+    if (Array.isArray(payload.shortageItems)) setShortageItems(payload.shortageItems)
+    if (payload.dailyFood?.dishes) setDailyFood(payload.dailyFood)
+    setSyncStatus('synced')
+    setSyncMessage(
+      `Synced (${new Date(payload.updatedAt || Date.now()).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })})`,
+    )
+    window.setTimeout(() => {
+      isApplyingRemoteRef.current = false
+    }, 100)
   }, [])
 
   const showToast = (message: string, durationMs = 2800, usedItem?: PantryItem) => {
@@ -148,6 +228,118 @@ export function App() {
     }, durationMs)
   }
 
+  const handlePullNow = useCallback(
+    async (cfg: CloudSyncConfig = cloudConfig) => {
+      if (!isCloudConfigValid(cfg)) return
+      setSyncStatus('syncing')
+      setSyncMessage('Pulling latest data from Supabase...')
+      try {
+        const remote = await pullCloudState(cfg)
+        if (remote) {
+          applyRemotePayload(remote)
+        } else {
+          setSyncStatus('synced')
+          setSyncMessage('Connected — no cloud data yet. Next change will upload.')
+        }
+      } catch (err) {
+        setSyncStatus('error')
+        setSyncMessage(
+          `Sync error: ${err instanceof Error ? err.message : 'Unable to reach Supabase'}`,
+        )
+      }
+    },
+    [applyRemotePayload, cloudConfig],
+  )
+
+  const handlePushNow = useCallback(
+    async (cfg: CloudSyncConfig = cloudConfig) => {
+      if (!isCloudConfigValid(cfg)) return
+      const nowIso = new Date().toISOString()
+      const payload: CloudSyncPayload = {
+        pantryItems,
+        shoppingItems,
+        shortageItems,
+        dailyFood,
+        updatedAt: nowIso,
+      }
+      setSyncStatus('syncing')
+      setSyncMessage('Saving changes to Supabase...')
+      try {
+        lastPushedAtRef.current = nowIso
+        await pushCloudState(cfg, payload)
+        setSyncStatus('synced')
+        setSyncMessage(
+          `Synced (${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })})`,
+        )
+      } catch (err) {
+        setSyncStatus('error')
+        setSyncMessage(
+          `Sync error: ${err instanceof Error ? err.message : 'Unable to save to Supabase'}`,
+        )
+      }
+    },
+    [cloudConfig, dailyFood, pantryItems, shoppingItems, shortageItems],
+  )
+
+  // Initial pull + Realtime subscription whenever Supabase config is active
+  useEffect(() => {
+    if (!isCloudConfigValid(cloudConfig)) {
+      hasHydratedCloudRef.current = false
+      setSyncStatus('off')
+      setSyncMessage(
+        cloudConfig.enabled
+          ? 'Enter a valid Supabase Project URL, Anon Key, and Kitchen ID.'
+          : 'Not connected — add Supabase URL & key to sync across devices.',
+      )
+      return
+    }
+
+    let cancelled = false
+    setSyncStatus('syncing')
+    setSyncMessage('Connecting to Supabase...')
+
+    pullCloudState(cloudConfig)
+      .then((remote) => {
+        if (cancelled) return
+        if (remote) {
+          applyRemotePayload(remote)
+        } else {
+          setSyncStatus('synced')
+          setSyncMessage('Connected — ready to save to cloud.')
+        }
+        hasHydratedCloudRef.current = true
+      })
+      .catch((err) => {
+        if (cancelled) return
+        setSyncStatus('error')
+        setSyncMessage(
+          `Sync error: ${err instanceof Error ? err.message : 'Check URL, key & SQL table'}`,
+        )
+      })
+
+    const unsubscribe = subscribeToCloudState(cloudConfig, (payload) => {
+      if (!cancelled) applyRemotePayload(payload)
+    })
+
+    return () => {
+      cancelled = true
+      unsubscribe()
+    }
+  }, [applyRemotePayload, cloudConfig])
+
+  // Debounced auto-push on any local change
+  useEffect(() => {
+    if (!isCloudConfigValid(cloudConfig)) return
+    if (!hasHydratedCloudRef.current) return
+    if (isApplyingRemoteRef.current) return
+
+    if (pushTimerRef.current) window.clearTimeout(pushTimerRef.current)
+    pushTimerRef.current = window.setTimeout(() => {
+      void handlePushNow(cloudConfig)
+    }, 600)
+  }, [cloudConfig, dailyFood, handlePushNow, pantryItems, shoppingItems, shortageItems])
+
+  // --- Pantry Handlers ---
   const handleMarkOpened = (id: string) => {
     const today = getTodayString()
     let toastMsg = 'Marked as opened'
@@ -213,9 +405,7 @@ export function App() {
     showToast(`Added ${item.name} to Restock List`)
   }
 
-  const handleAddItem = (
-    draft: Omit<PantryItem, 'id' | 'addedDate'>,
-  ) => {
+  const handleAddItem = (draft: Omit<PantryItem, 'id' | 'addedDate'>) => {
     const newItem: PantryItem = {
       ...draft,
       id: generateId('item'),
@@ -238,6 +428,7 @@ export function App() {
     showToast(`Deleted ${item.name}`, 4000, item)
   }
 
+  // --- Shopping List Handlers ---
   const handleAddShoppingItem = (
     name: string,
     quantity?: number,
@@ -296,6 +487,7 @@ export function App() {
     showToast(`Moved ${item.name} to ${item.storageZone}`)
   }
 
+  // --- Shortage Handlers ---
   const handleAddShortageItem = (
     name: string,
     status: StockStatus,
@@ -358,10 +550,91 @@ export function App() {
     setShortageItems((prev) => prev.filter((item) => item.id !== id))
   }
 
+  // --- Daily Food (Kerala Menu) Handlers ---
+  const handleToggleDishForToday = (category: MealCategory, dishId: string) => {
+    setDailyFood((prev) => {
+      const current = prev.todaySelections[category] ?? []
+      const exists = current.includes(dishId)
+      const nextIds = exists
+        ? current.filter((id) => id !== dishId)
+        : [...current, dishId]
+      return {
+        ...prev,
+        menuDate: getTodayString(),
+        todaySelections: {
+          ...prev.todaySelections,
+          [category]: nextIds,
+        },
+      }
+    })
+  }
+
+  const handleSuggestTodayMenu = () => {
+    setDailyFood((prev) => {
+      const nextSelections = { ...prev.todaySelections }
+      for (const cat of MEAL_CATEGORIES) {
+        const pool = prev.dishes.filter((d) => d.category === cat)
+        if (pool.length === 0) {
+          nextSelections[cat] = []
+        } else {
+          const pick = pool[Math.floor(Math.random() * pool.length)]
+          nextSelections[cat] = [pick.id]
+        }
+      }
+      return {
+        ...prev,
+        menuDate: getTodayString(),
+        todaySelections: nextSelections,
+      }
+    })
+    showToast("Picked today's Kerala menu!")
+  }
+
+  const handleAddDish = (draft: Omit<KeralaDish, 'id' | 'isCustom'>) => {
+    const newDish: KeralaDish = {
+      ...draft,
+      id: generateId('dish'),
+      isCustom: true,
+    }
+    setDailyFood((prev) => ({
+      ...prev,
+      dishes: [newDish, ...prev.dishes],
+    }))
+    showToast(`Added ${newDish.name}`)
+  }
+
+  const handleUpdateDish = (updated: KeralaDish) => {
+    setDailyFood((prev) => ({
+      ...prev,
+      dishes: prev.dishes.map((d) => (d.id === updated.id ? updated : d)),
+    }))
+    showToast(`Updated ${updated.name}`)
+  }
+
+  const handleDeleteDish = (dishId: string) => {
+    setDailyFood((prev) => {
+      const nextSelections: Record<MealCategory, string[]> = {
+        Breakfast: (prev.todaySelections.Breakfast ?? []).filter((id) => id !== dishId),
+        Lunch: (prev.todaySelections.Lunch ?? []).filter((id) => id !== dishId),
+        'Evening Snack': (prev.todaySelections['Evening Snack'] ?? []).filter(
+          (id) => id !== dishId,
+        ),
+        Dinner: (prev.todaySelections.Dinner ?? []).filter((id) => id !== dishId),
+      }
+      return {
+        ...prev,
+        dishes: prev.dishes.filter((d) => d.id !== dishId),
+        todaySelections: nextSelections,
+      }
+    })
+    showToast('Removed dish')
+  }
+
   const handleResetDemoData = () => {
     setPantryItems(createSeedPantryItems())
     setShoppingItems(createSeedShoppingItems())
     setShortageItems(createSeedShortageItems())
+    setDailyFood(createSeedDailyFoodState())
     showToast('Demo data restored')
   }
 
@@ -386,11 +659,24 @@ export function App() {
               onToggleDarkMode={() => setDarkMode((d) => !d)}
               largeFont={largeFont}
               onToggleLargeFont={() => setLargeFont((f) => !f)}
+              cloudSyncEnabled={isCloudConfigValid(cloudConfig)}
+              onOpenCloudSync={() => setCloudModalOpen(true)}
             />
           )}
 
           {activeTab === 'quick-add' && (
             <QuickAddTab onAddItem={handleAddItem} />
+          )}
+
+          {activeTab === 'daily-food' && (
+            <DailyFoodTab
+              state={dailyFood}
+              onToggleDishForToday={handleToggleDishForToday}
+              onSuggestTodayMenu={handleSuggestTodayMenu}
+              onAddDish={handleAddDish}
+              onUpdateDish={handleUpdateDish}
+              onDeleteDish={handleDeleteDish}
+            />
           )}
 
           {activeTab === 'shortage' && (
@@ -415,6 +701,26 @@ export function App() {
           )}
         </div>
       </main>
+
+      {/* Cloud Sync Settings Modal */}
+      {cloudModalOpen && (
+        <CloudSyncModal
+          config={cloudConfig}
+          status={syncStatus}
+          statusMessage={syncMessage}
+          onSaveConfig={(nextConfig) => {
+            setCloudConfig(nextConfig)
+            showToast(
+              nextConfig.enabled
+                ? 'Cloud sync settings saved'
+                : 'Cloud sync turned off',
+            )
+          }}
+          onPullNow={() => void handlePullNow()}
+          onPushNow={() => void handlePushNow()}
+          onClose={() => setCloudModalOpen(false)}
+        />
+      )}
 
       {/* Floating Toast */}
       {toast && (

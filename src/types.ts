@@ -1,6 +1,40 @@
 export type StorageZone = 'Fridge' | 'Freezer' | 'Pantry'
 
-export type TabId = 'use-soon' | 'quick-add' | 'shortage' | 'shop-search'
+export type TabId = 'use-soon' | 'quick-add' | 'daily-food' | 'shortage' | 'shop-search'
+
+export type MealCategory = 'Breakfast' | 'Lunch' | 'Evening Snack' | 'Dinner'
+
+export interface KeralaDish {
+  id: string
+  name: string
+  emoji: string
+  category: MealCategory
+  note?: string
+  isCustom?: boolean
+}
+
+export interface DailyFoodState {
+  dishes: KeralaDish[]
+  /** Selected dish IDs per meal category for today's menu */
+  todaySelections: Record<MealCategory, string[]>
+  /** YYYY-MM-DD of the active menu date */
+  menuDate: string
+}
+
+export interface CloudSyncConfig {
+  url: string
+  anonKey: string
+  kitchenId: string
+  enabled: boolean
+}
+
+export interface CloudSyncPayload {
+  pantryItems: PantryItem[]
+  shoppingItems: ShoppingItem[]
+  shortageItems: ShortageItem[]
+  dailyFood: DailyFoodState
+  updatedAt: string
+}
 
 export type StockStatus = 'Low Stock' | 'Out of Stock'
 
