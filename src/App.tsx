@@ -174,7 +174,7 @@ export function App() {
     root.classList.toggle('dark', darkMode)
     const themeMeta = document.querySelector('meta[name="theme-color"]')
     if (themeMeta) {
-      themeMeta.setAttribute('content', darkMode ? '#111615' : '#FAF9F6')
+      themeMeta.setAttribute('content', darkMode ? '#111615' : '#E6F2E9')
     }
     try {
       localStorage.setItem(THEME_STORAGE_KEY, JSON.stringify(darkMode))
@@ -643,7 +643,7 @@ export function App() {
   ).length
 
   return (
-    <div className="min-h-dvh bg-[#FAF9F6] text-[#1F2933] transition-colors dark:bg-[#111615] dark:text-[#F1F5F3]">
+    <div className="min-h-dvh bg-gradient-to-b from-[#E2F1E6] via-[#EAF5ED] to-[#E4F2E8] text-[#1F2933] transition-colors dark:from-[#111615] dark:via-[#111615] dark:to-[#111615] dark:text-[#F1F5F3]">
       <main className="mx-auto max-w-md px-4 pt-safe pb-28">
         <div className="pt-2">
           {activeTab === 'use-soon' && (

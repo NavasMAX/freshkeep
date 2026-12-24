@@ -5,7 +5,6 @@ import {
   Check,
   Cloud,
   ImagePlus,
-  Leaf,
   Minus,
   Moon,
   PackageOpen,
@@ -210,9 +209,11 @@ export function UseSoonTab({
         <div className="flex items-start justify-between gap-3">
           <div>
             <div className="flex items-center gap-2.5">
-              <span className="inline-flex h-10 w-10 items-center justify-center rounded-2xl bg-[#4A7C59] text-white shadow-sm">
-                <Leaf className="h-5 w-5" />
-              </span>
+              <img
+                src="./app-icon-rounded.png"
+                alt="FreshKeep"
+                className="h-11 w-11 shrink-0 rounded-[22%] shadow-sm ring-1 ring-black/5"
+              />
               <h1 className="text-2xl font-bold tracking-tight text-[#1F2933] dark:text-[#F1F5F3]">
                 FreshKeep
               </h1>

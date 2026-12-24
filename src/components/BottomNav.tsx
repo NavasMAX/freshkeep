@@ -61,7 +61,7 @@ export function BottomNav({
   return (
     <nav
       aria-label="Primary navigation"
-      className="fixed bottom-0 left-0 right-0 z-30 border-t border-[#E2E4E8] bg-[#F2F3F5]/95 backdrop-blur-md pb-safe dark:border-[#27312D] dark:bg-[#171E1B]/95"
+      className="fixed bottom-0 left-0 right-0 z-30 border-t border-[#C9E1CF] bg-[#EFF7F1]/95 backdrop-blur-md pb-safe dark:border-[#27312D] dark:bg-[#171E1B]/95"
     >
       <div className="mx-auto grid max-w-md grid-cols-5 gap-0.5 px-1.5 pt-2">
         {navItems.map((item) => {
