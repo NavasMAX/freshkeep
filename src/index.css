@@ -1,0 +1,58 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  :root {
+    --fk-bg: #FAF9F6;
+    --fk-surface: #FFFFFF;
+    --fk-accent: #4A7C59;
+    --fk-text: #1F2933;
+    --fk-muted: #5F6C7B;
+  }
+
+  html.font-large {
+    font-size: 18px;
+  }
+
+  html,
+  body {
+    background-color: #FAF9F6;
+    color: #1F2933;
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto,
+      "Helvetica Neue", Arial, sans-serif;
+    -webkit-tap-highlight-color: transparent;
+    overscroll-behavior-y: contain;
+  }
+
+  html.dark,
+  html.dark body {
+    background-color: #111615;
+    color: #F1F5F3;
+  }
+
+  button,
+  a,
+  input,
+  select {
+    touch-action: manipulation;
+  }
+}
+
+/* Safe-area support for iOS notch / home indicator & Android gesture bar */
+.pb-safe {
+  padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+}
+
+.pt-safe {
+  padding-top: max(0.75rem, env(safe-area-inset-top));
+}
+
+/* Hide horizontal scrollbar on filter chips while keeping scrollability */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
